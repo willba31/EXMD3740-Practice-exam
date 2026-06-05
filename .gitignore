@@ -1,0 +1,6 @@
+# Publish only the self-contained web app and repository metadata.
+*
+!.gitignore
+!index.html
+!README.md
+!.nojekyll
