@@ -2332,6 +2332,11 @@ function resetExam(onlyIncorrect = false) {
   if (onlyIncorrect) {
     const wrongIds = new Set(Object.values(state.answers).filter(a => a.correct === false).map(a => a.id));
     state.order = examQuestions.map((q, i) => wrongIds.has(q.id) ? i : -1).filter(i => i >= 0);
+    wrongIds.forEach(id => {
+      delete state.answers[id];
+      delete state.revealed[id];
+      Object.keys(state.selfMarks).filter(k => k.startsWith(`${id}-`)).forEach(k => delete state.selfMarks[k]);
+    });
   } else {
     state.answers = {};
     state.revealed = {};
@@ -2370,6 +2375,13 @@ function saveShort(q) {
 function revealShort(q) {
   state.revealed[q.id] = true;
   saveShort(q);
+  render();
+}
+
+function toggleRevealShort(q) {
+  const value = $("shortText").value.trim();
+  state.answers[q.id] = { id: q.id, value, correct: null };
+  state.revealed[q.id] = !state.revealed[q.id];
   render();
 }
 
@@ -2483,7 +2495,7 @@ function renderShort(q) {
     <textarea id="shortText" placeholder="Type your response here...">${escapeHtml(ans)}</textarea>
     <div class="actions">
       <button onclick="saveShortById('${q.id}')">Save response</button>
-      <button class="primary" onclick="revealShortById('${q.id}')">${revealed ? "Hide/re-show model answer" : "Reveal answer"}</button>
+      <button class="primary" onclick="toggleRevealShortById('${q.id}')">${revealed ? "Hide model answer" : "Reveal answer"}</button>
     </div>
     ${revealed ? `<div class="answer-panel">
       <h3>Model answer</h3>
@@ -2497,9 +2509,15 @@ function renderShort(q) {
 }
 
 function renderSource() {
-  const page = sourcePages.find(p => p.year === state.sourceYear && p.page === state.sourcePage) || sourcePages[0];
-  $("sourceLabel").textContent = `${page.year} exam · page ${page.page} of 10`;
-  $("sourceImage").src = page.image;
+  const yearPages = sourcePagesForYear(state.sourceYear);
+  const page = yearPages.find(p => p.page === state.sourcePage) || yearPages[0] || sourcePages[0];
+  const total = yearPages.length || sourcePages.length;
+  $("sourceLabel").textContent = `${page.year} exam · page ${page.page} of ${total}`;
+  const img = $("sourceImage");
+  if (img.dataset.key !== page.key) {
+    img.dataset.key = page.key;
+    img.src = page.image;
+  }
 }
 
 function goTo(pos) { state.current = pos; render(); }
@@ -2517,8 +2535,20 @@ function toggleFlagById(id) { toggleFlag(examQuestions.find(q => q.id === id)); 
 function answerById(id, option) { answerMcq(examQuestions.find(q => q.id === id), option); }
 function saveShortById(id) { saveShort(examQuestions.find(q => q.id === id)); }
 function revealShortById(id) { revealShort(examQuestions.find(q => q.id === id)); }
+function toggleRevealShortById(id) { toggleRevealShort(examQuestions.find(q => q.id === id)); }
 function markPoint(key, value) { state.selfMarks[key] = value; }
 function showSourcePage(year, page) { state.sourceYear = year; state.sourcePage = page; renderSource(); }
+function sourcePagesForYear(year) {
+  return sourcePages.filter(p => p.year === year).sort((a, b) => a.page - b.page);
+}
+function shiftSourcePage(delta) {
+  const pages = sourcePagesForYear(state.sourceYear);
+  if (!pages.length) return;
+  const currentIndex = Math.max(0, pages.findIndex(p => p.page === state.sourcePage));
+  const nextIndex = Math.max(0, Math.min(currentIndex + delta, pages.length - 1));
+  state.sourcePage = pages[nextIndex].page;
+  renderSource();
+}
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]));
 }
@@ -2532,8 +2562,8 @@ $("resetQuestionBtn").addEventListener("click", resetCurrentQuestion);
 ["filterSelect", "modeSelect", "topicSelect", "sourceSelect"].forEach(id => $(id).addEventListener("change", () => { state.current = 0; render(); }));
 $("searchInput").addEventListener("input", () => { state.current = 0; render(); });
 $("themeBtn").addEventListener("click", () => document.body.classList.toggle("dark"));
-$("sourcePrev").addEventListener("click", () => { state.sourcePage = Math.max(1, state.sourcePage - 1); renderSource(); });
-$("sourceNext").addEventListener("click", () => { state.sourcePage = Math.min(10, state.sourcePage + 1); renderSource(); });
+$("sourcePrev").addEventListener("click", () => shiftSourcePage(-1));
+$("sourceNext").addEventListener("click", () => shiftSourcePage(1));
 const topics = [...new Set(examQuestions.map(q => q.topic).filter(Boolean))].sort();
 $("topicSelect").innerHTML += topics.map(topic => `<option value="${escapeHtml(topic)}">${escapeHtml(topic)}</option>`).join("");
 </script>
